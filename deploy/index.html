@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Verify identity documents by comparing entered personal details against uploaded ID cards using local OCR — runs entirely in your browser, no data leaves your device." />
+    <title>Document Matcher — Identity Verification</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="style.css" />
+    <!-- Tesseract.js — browser-based OCR engine -->
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <!-- fuzzball — fuzzy string matching (browser build) -->
+    <script src="https://cdn.jsdelivr.net/npm/fuzzball@2.1.2/dist/fuzzball.umd.min.js"></script>
+</head>
+<body>
+    <!-- Animated background orbs -->
+    <div class="bg-orbs" aria-hidden="true">
+        <div class="orb orb-1"></div>
+        <div class="orb orb-2"></div>
+        <div class="orb orb-3"></div>
+    </div>
+
+    <main id="app">
+        <!-- Header -->
+        <header class="header" id="header">
+            <div class="logo">
+                <div class="logo-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M9 12l2 2 4-4"/>
+                        <rect x="3" y="5" width="18" height="14" rx="2"/>
+                        <path d="M3 10h18"/>
+                    </svg>
+                </div>
+                <h1>Document<span>Matcher</span></h1>
+            </div>
+            <p class="tagline">Verify identity documents with OCR — fast, private, runs in your browser.</p>
+        </header>
+
+        <!-- Form Card -->
+        <section class="card form-card" id="form-section">
+            <h2 class="card-title">
+                <span class="card-icon">👤</span>
+                Enter Your Details
+            </h2>
+            <form id="match-form">
+                <div class="form-grid">
+                    <div class="input-group" id="input-name">
+                        <label for="name">Full Name</label>
+                        <input type="text" id="name" name="name" placeholder="e.g. Rahul Sharma" autocomplete="name" />
+                    </div>
+                    <div class="input-group" id="input-dob">
+                        <label for="dob">Date of Birth</label>
+                        <input type="text" id="dob" name="dob" placeholder="e.g. 15/08/1995 or 1995-08-15" />
+                    </div>
+                    <div class="input-group" id="input-phone">
+                        <label for="phone">Phone Number</label>
+                        <input type="text" id="phone" name="phone" placeholder="e.g. 9876543210" autocomplete="tel" />
+                    </div>
+                    <div class="input-group full-width" id="input-address">
+                        <label for="address">Address</label>
+                        <textarea id="address" name="address" rows="2" placeholder="e.g. 123, MG Road, Bengaluru, Karnataka"></textarea>
+                    </div>
+                </div>
+
+                <!-- Upload zone -->
+                <div class="upload-zone" id="upload-zone" tabindex="0" role="button" aria-label="Upload document image">
+                    <div class="upload-content" id="upload-content">
+                        <div class="upload-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
+                                <polyline points="17 8 12 3 7 8"/>
+                                <line x1="12" y1="3" x2="12" y2="15"/>
+                            </svg>
+                        </div>
+                        <p class="upload-text">Drag & drop your ID document here</p>
+                        <p class="upload-hint">or click to browse · PNG, JPG, JPEG</p>
+                    </div>
+                    <div class="upload-preview hidden" id="upload-preview">
+                        <img id="preview-img" alt="Document preview" />
+                        <button type="button" class="remove-btn" id="remove-btn" aria-label="Remove uploaded file">✕</button>
+                    </div>
+                    <input type="file" id="document" name="document" accept="image/*" class="sr-only" />
+                </div>
+
+                <!-- Progress bar (shown during OCR) -->
+                <div class="ocr-progress hidden" id="ocr-progress">
+                    <div class="progress-label">
+                        <span id="progress-status">Initialising OCR engine...</span>
+                        <span id="progress-pct">0%</span>
+                    </div>
+                    <div class="progress-track">
+                        <div class="progress-fill" id="progress-fill"></div>
+                    </div>
+                </div>
+
+                <button type="submit" class="submit-btn" id="submit-btn">
+                    <span class="btn-text">Verify Document</span>
+                    <span class="btn-loader hidden" id="btn-loader">
+                        <span class="spinner"></span>
+                        Analysing...
+                    </span>
+                </button>
+            </form>
+        </section>
+
+        <!-- Results Card (hidden until submission) -->
+        <section class="card results-card hidden" id="results-section">
+            <h2 class="card-title">
+                <span class="card-icon" id="results-icon">📋</span>
+                Verification Results
+            </h2>
+
+            <!-- Overall badge -->
+            <div class="overall-badge" id="overall-badge">
+                <div class="overall-ring" id="overall-ring">
+                    <svg viewBox="0 0 120 120">
+                        <circle class="ring-bg" cx="60" cy="60" r="52"/>
+                        <circle class="ring-fill" id="ring-fill" cx="60" cy="60" r="52"/>
+                    </svg>
+                    <span class="overall-score" id="overall-score">0%</span>
+                </div>
+                <div class="overall-info">
+                    <span class="overall-label" id="overall-label">Overall Match</span>
+                    <span class="overall-status" id="overall-status">Pending</span>
+                </div>
+            </div>
+
+            <!-- Individual field results -->
+            <div class="field-results" id="field-results"></div>
+
+            <!-- Extracted text preview -->
+            <details class="extracted-text-details" id="extracted-details">
+                <summary>View Extracted Text</summary>
+                <pre id="extracted-text"></pre>
+            </details>
+
+            <button type="button" class="reset-btn" id="reset-btn">↻ Verify Another Document</button>
+        </section>
+
+        <!-- Privacy note -->
+        <p class="privacy-note">🔒 Your data never leaves your browser. All processing happens locally on your device.</p>
+    </main>
+
+    <script src="script.js"></script>
+</body>
+</html>
